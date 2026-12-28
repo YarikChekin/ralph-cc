@@ -9,7 +9,7 @@ Based on [Geoffrey Huntley's Ralph pattern](https://ghuntley.com/ralph/) and [sn
 ## What it does
 
 - **No code without a plan.** Forces a PRD before any sprint begins.
-- **One story per session.** Each agent gets clean context — no degradation.
+- **One story at a time.** `/start` works through the sprint story by story; `/wrap` hands off to a fresh session whenever you choose.
 - **Independent audit.** A long-lived auditor teammate verifies every `feat:` commit against acceptance criteria (when enabled), writes durable reports, and signs off before the lead advances.
 - **Session continuity.** WIP commits, progress logs, dual-cleanup auditor wraps, and handoff notes mean nothing is lost between sessions.
 - **Full pipeline.** Ideas → backlog → sprints → execution → audit → review → merge.
@@ -86,8 +86,8 @@ cp -r ralph-cc/templates/* your-project/
   |   Case D2: open PR -> reviews / changes / merge (pr mode)
   v
 Ralph loop              Worker agent + (optional) auditor teammate
-  | (one story            |
-  |  per session)         v
+  | (story by             |
+  |  story)               v
   v                     /wrap (end session cleanly — auditor dual-cleanup if alive)
                           |
                           v
@@ -121,7 +121,7 @@ Three optional sections control how aggressive the workflow is. All have safe de
 ## Audit
 mode: sprint-close          # off | sprint-close | per-story
 reports_dir: scripts/ralph/audit-reports
-model: sonnet               # tier name passed at spawn — tracks the newest model in that tier
+model: sonnet               # family name passed at spawn; Claude Code resolves it to a concrete model at run time
 ```
 
 - `off` — no auditor involvement. The lead flips `passes: true` itself.
@@ -136,7 +136,7 @@ mode: local                  # local | pr
 branch_base: main
 ```
 
-- `local` (default) — `/start` Case D merges directly to `branch_base`.
+- `local` (default) — `/start` Case D merges directly to `branch_base`. It asks before pushing and pushes only when you say yes.
 - `pr` — `/start` Case D opens a PR via `gh pr create`; Case D2 handles the post-review states (awaiting / changes requested / approved → merge). Pair with the Reviewers toggle below for a built-in review gate, or bring your own (manual, CI, your own agent dispatch).
 
 ### Reviewers
@@ -146,7 +146,7 @@ branch_base: main
 enabled: false               # only used when Merge.mode=pr
 ```
 
-The built-in PR review gate (opt-in at `/ralph-init` when you pick `Merge.mode = pr`). When enabled, init scaffolds two reviewer agents into your project's `.claude/agents/` — a **Code Reviewer** (HOW the code is written: security, performance, error handling, conventions) and a **QA Engineer** (WHAT it delivers: every acceptance criterion in prd.json, tracking-doc sync, test coverage) — plus a dispatch script at `scripts/ralph/pr-review.sh`. Init also asks which model to pin the reviewers to, offering the Claude lineup current at setup time (newest Sonnet tier recommended; newest Opus tier for maximum scrutiny; or inherit the session model) — the model is resolved when YOU set up, not frozen at the plugin's release date. `/start`'s PR flow runs both as parallel Claude Code CLI processes; each posts its review as a PR comment ending in an APPROVE / REQUEST CHANGES verdict, and the merge waits until **both** approve on the current head. Re-review after fixes is one command (the agents diff their own prior comments), and a single failed agent can be re-run alone (`pr-review.sh <PR> code|qa`). The agent files live in your project, so you can tune the checklists — out of the box they read `RALPH.md`/`CLAUDE.md` at review time for project specifics.
+The built-in PR review gate (opt-in at `/ralph-init` when you pick `Merge.mode = pr`). When enabled, init scaffolds two reviewer agents into your project's `.claude/agents/` — a **Code Reviewer** (HOW the code is written: security, performance, error handling, conventions) and a **QA Engineer** (WHAT it delivers: every acceptance criterion in prd.json, tracking-doc sync, test coverage) — plus a dispatch script at `scripts/ralph/pr-review.sh`. Init also asks which model family the reviewers run on (`sonnet` recommended, `opus` for maximum scrutiny, or `inherit`); Claude Code resolves the family to a concrete model each time they run. Type an exact model ID only if you want a deliberate pin. `/start`'s PR flow runs both as parallel Claude Code CLI processes; each posts its review as a PR comment ending in an APPROVE / REQUEST CHANGES verdict, and the merge waits until **both** approve on the current head. Re-review after fixes is one command (the agents diff their own prior comments), and a single failed agent can be re-run alone (`pr-review.sh <PR> code|qa`). The script keeps each reviewer's output under `scripts/ralph/.pr-review/` (self-ignored by git), prints a summary with each verdict, and exits non-zero if a reviewer failed or posted nothing. The agent files live in your project, so you can tune the checklists — out of the box they read `RALPH.md`/`CLAUDE.md` at review time for project specifics.
 
 ### Recap
 
@@ -182,7 +182,7 @@ When enabled, `/start` shows open GitHub Issues alongside the sprint dashboard a
 
 Stories use object-form ACs: `{ "text": "...", "humanGated"?: true }`. Legacy string-form ACs are still accepted (treated as `humanGated: false`), so v1 prd.json files keep working.
 
-`humanGated: true` flags an AC the auditor cannot verify alone — the operator must take action on a system the coding agent can't reach (a third-party dashboard, a real device, an app store portal). When the auditor encounters one, it returns `PASS-PENDING-HUMAN` and the lead surfaces the AC text to the operator before flipping `passes: true`.
+`humanGated: true` flags an AC the auditor cannot verify alone — the operator must take action on a system the coding agent can't reach (a third-party dashboard, a real device, an app store portal). When the auditor encounters one, it returns `PASS-PENDING-HUMAN` and the lead surfaces the AC text to the operator before flipping `passes: true`. The rule holds in every `Audit.mode`: where there is no per-story auditor, the lead applies it itself, moves on to other stories, and never marks the story passed until you confirm.
 
 ## Migrating from v1
 
@@ -192,7 +192,7 @@ v2 is a breaking change in shape but preserves runtime back-compat:
 |---|---|
 | Agent: `story-reviewer` removed | Replaced by `auditor`. Update any project docs or scripts that referenced it. |
 | AC format: string → object | v1 string ACs still work. New sprints emit object form; the auditor treats strings as `humanGated: false`. |
-| `wrapPoints` array dropped from prd.json | Old `wrapPoints` arrays are simply ignored. `/start` decides wrap timing live via `/ctx`. |
+| `wrapPoints` array dropped from prd.json | Old `wrapPoints` arrays are simply ignored. Wrapping is your call; `/start` only mentions context use as advice. |
 | `RALPH.md` Audit / Merge / Github sections added | Optional. Missing sections default to v1 behavior (sprint-close audit only, local merge, no GitHub surfacing). |
 | New `/audit` skill, new `auditor` agent | Auto-loaded with the plugin. No action needed. |
 

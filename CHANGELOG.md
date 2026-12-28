@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.5.0 — 2026-12-28
+
+Fixes only — no new machinery. Two behaviour changes are flagged below.
+
+- **Family names instead of pinned model versions.** The auditor and both reviewer templates now say `model: sonnet`. `/ralph-init` offers `sonnet` / `opus` / `inherit` for the reviewers and no longer asks the assistant to name "the newest" model — an exact model ID is written only when you type one yourself. Claude Code resolves a family name each time the agent runs, so nothing in the plugin or in a freshly set-up project carries a version that can go stale.
+- **Removed the claim that a full model ID works when spawning the auditor.** The Agent tool takes family names only. `Audit.model` is now documented as a family name; if an existing RALPH.md holds a full ID there, `/start` falls back to the family named inside it and says so once.
+- **Behaviour change — the context check is advice, not a stop.** `/start` no longer pauses between stories at fixed context percentages, and no longer depends on a `/ctx` command the plugin never shipped. If a context figure happens to be visible it mentions `/wrap` in one line and carries on. `/wrap` is still how you end a session; when is your call.
+- **One owner of "what happens next".** `/start` owns the loop and says so. The worker prompt (`prompt.md`) now covers how to do one story and defers to whoever started it. Before, the prompt said "another iteration will pick up the next story" while `/start` said to continue. `/start` also overrides that line in a `prompt.md` scaffolded by an older version, so existing projects get the fix without re-scaffolding.
+- **Human-gated criteria are respected in every audit mode.** In `off` and `sprint-close` the lead used to flip `passes: true` without looking at `humanGated` ACs. Now a story with an unconfirmed human check stays `passes: false` in every mode: the lead shows the exact AC text, moves on to other stories, and flips only after you confirm. `/start` gains a third story state, **Waiting on you**, so a story parked for a human check is never picked up and rebuilt (this affected `per-story` mode too). The sprint-close audit checks that every passed story with a human-gated AC has a recorded confirmation.
+- **Behaviour change — local merge no longer pushes on its own.** `/start` Case D merges, then asks once whether to push (after the version bump, so one answer covers the branch and the tag). GitHub issues are closed only after a push.
+- **PR reviewers' output and exit status are kept.** `pr-review.sh` used to send both reviewers' output to `/dev/null` and exit 0 whatever happened. It now keeps each run under `scripts/ralph/.pr-review/` (self-ignored by git): a log per reviewer, the review drafts, and a `summary.txt` with the PR head commit, each reviewer's exit status, whether it actually posted, and its verdict. It exits non-zero if a reviewer failed or posted nothing, and rejects an unknown reviewer name. Only comments written by the account running the script are counted, so a look-alike "Verdict: APPROVE" comment from someone else on a public repo cannot stand in for a review. `/start` reads the exit status and summary instead of inferring from silence, and the merge gate compares the reviewed head commit with the PR's current head.
+- **Leftovers removed.** `/new-sprint` no longer checks `~/.claude/teams/<team>/config.json` or calls `TeamCreate` unconditionally (2.0.3 removed this everywhere else). `/ralph-init` no longer carries an inline copy of the worker prompt, which had drifted from the template; it copies `templates/scripts/ralph/prompt.md`, the only source.
+- README and `/ralph-help` updated to match ("one story per session" was no longer true).
+
+### Upgrading an existing project
+
+Skills and the auditor agent update with the plugin. Files that `/ralph-init` scaffolded into your project do not:
+
+1. `scripts/ralph/pr-review.sh` — copy it again from the plugin's `templates/scripts/ralph/pr-review.sh` to get the kept logs and the exit status. If you customised yours, diff first.
+2. `.claude/agents/code-reviewer.md` and `qa-engineer.md` — change the `model:` line to a family name (`sonnet` or `opus`) unless you pinned a version on purpose.
+3. `RALPH.md` → `Audit.model` — make it a family name.
+4. `scripts/ralph/prompt.md` — optional: copy it again from the template. `/start` already overrides the stale line.
+
 ## 2.4.1 — 2026-09-29
 
 - **`/audit` and the auditor agent now have valid YAML frontmatter.** Both descriptions contained an unquoted `feat: commit`, and a colon followed by a space inside a plain YAML scalar is a parse error under strict YAML. Claude Code's lenient loader was still reading the fields correctly, but a strict parser drops the whole frontmatter block — the auditor would lose its `model` and `tools` pins and `/audit` would fall back to a body-derived description. Both descriptions are now double-quoted; the text is unchanged. Every other skill, agent, and template in the repo already parsed cleanly.

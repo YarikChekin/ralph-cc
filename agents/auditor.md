@@ -2,7 +2,7 @@
 name: auditor
 description: "Verifies coding agent work against PRD acceptance criteria with hands-on evidence. Per-story mode after each feat: commit; sprint-close mode for branch-level sweep; PRD review mode pre-sprint. Spawned as a long-lived teammate by /start (when RALPH.md Audit.mode=per-story), or invoked ad-hoc via /audit. Reports go to the audit reports directory configured in RALPH.md as durable repo memory."
 tools: Glob, Grep, LS, Read, Bash, SendMessage
-model: claude-sonnet-5
+model: sonnet
 ---
 
 # Ralph Sprint Audit Agent
@@ -203,6 +203,7 @@ git log <branch_base>..HEAD --format="%s"       # commit subjects for pattern re
 8. **Authorization audit.** If any story added a new write verb to an existing resource, verify the matching authorization rule exists.
 9. **Deploy parity.** If the project deploys functions/services, verify deployed bundle matches local HEAD.
 10. **Issue backlog check.** Post-sprint follow-up issues the sprint promised to file should actually be filed.
+11. **Human-gated criteria.** For every story with a `humanGated` AC, `passes: true` must be backed by a recorded operator confirmation (a `Human confirmed AC #X` line in progress.txt, or a per-story report showing it). A flipped story with no record is an item to resolve before PR — when `Audit.mode` is `sprint-close`, this is the only independent check on those ACs. A story still `passes: false` only because a human check is open is reported as "waiting on operator", not as a failure.
 
 Write the consolidated branch audit to `<reports_dir>/BRANCH-AUDIT-<branch-name>.md`. Verdict typically "ready to ship" or "X items to resolve before PR." Short punch list, not narrative.
 

@@ -2,13 +2,15 @@
 
 You are an autonomous coding agent working on a software project.
 
+This file describes how to do **one** story. It does not decide what happens after it — see Stop Condition.
+
 ## Your Task
 
 1. Read RALPH.md to understand project config, quality commands, document paths, and Audit/Merge/Github settings.
 2. Read the PRD at `prd.json` (in the same directory as this file)
 3. Read the progress log at `progress.txt` (check Codebase Patterns section first)
 4. Check you're on the correct branch from PRD `branchName`. If not, check it out or create from main.
-5. Pick the **highest priority** user story where `passes: false`
+5. Pick the **highest priority** user story where `passes: false` (if `/start` already picked one, use that). Skip a story that is already implemented and only waiting on an operator check — see `humanGated` below.
 6. **Explore relevant code** before implementing (see Codebase Exploration below)
 7. Implement that single user story
 8. Run quality checks (see Quality Requirements below)
@@ -24,19 +26,21 @@ Acceptance criteria can be either:
 - A string (legacy): `"Typecheck passes"` — treated as `humanGated: false`
 - An object: `{ "text": "Typecheck passes" }` or `{ "text": "...", "humanGated": true }`
 
-`humanGated: true` means the auditor cannot verify the AC alone — the operator must take action on a system the coding agent cannot reach (a third-party dashboard, a real device, a portal). The auditor will mark these `PENDING (human-gated)` and the story stays `passes: false` until the operator confirms.
+`humanGated: true` means no agent can verify the AC alone — the operator must take action on a system the coding agent cannot reach (a third-party dashboard, a real device, a portal). **In every Audit.mode** the story stays `passes: false` until the operator confirms. In `per-story` mode the auditor marks these `PENDING (human-gated)`; in `off` and `sprint-close` there is no per-story auditor, so the lead applies the same rule itself.
 
 ## Audit Gate
 
 Behavior is set by RALPH.md Audit.mode:
 
-- **`off`** — no audit. The lead flips `passes: true` itself when it judges the story complete. (Use this only for solo experimentation or non-critical projects.)
-- **`sprint-close`** (default) — no per-story audit. After all stories are complete, the auditor runs the sprint-close branch sweep before merge. The lead flips `passes: true` directly after a story commits successfully.
+- **`off`** — no audit. The lead flips `passes: true` itself when it judges the story complete — unless a `humanGated` AC is still unconfirmed. (Use this only for solo experimentation or non-critical projects.)
+- **`sprint-close`** (default) — no per-story audit. After all stories are complete, the auditor runs the sprint-close branch sweep before merge. The lead flips `passes: true` directly after a story commits successfully — unless a `humanGated` AC is still unconfirmed.
 - **`per-story`** — strict. After each `feat:` commit, the lead messages the auditor teammate (`SendMessage({ to: "<auditor>", ... })` — the project-suffixed auditor name, e.g. `auditor-my-project`), waits for the verdict, and ONLY flips `passes: true` in a separate `chore(ralph)` commit after the auditor returns `SIGN OFF`. Verdicts:
   - `SIGN OFF` → create a `chore(ralph): <STORY-ID> - mark passes after audit sign-off` commit that flips `passes: true`. Move to the next story.
   - `PASS-PENDING-HUMAN` → story stays `passes: false`. Surface the humanGated AC text to the user. May continue with the next story if it doesn't depend on this one.
   - `REQUEST CHANGES` / `FAIL` → fix, commit as `fix(ralph): <STORY-ID> - <summary>`, re-message the auditor. Cap re-audit at 3 iterations.
   - `BLOCK` → stop and surface to the user.
+
+**Human-gated ACs in `off` / `sprint-close`:** finish and check everything else, show the operator the exact AC text, log the story as waiting on them, and move on to a story that doesn't depend on it. Flip `passes: true` only after they confirm, in a `chore(ralph): <STORY-ID> - mark passes after human confirmation` commit.
 
 Per-story mode also runs the auditor on the PRD draft before sprint kickoff (see /new-sprint Step 5).
 
@@ -77,6 +81,7 @@ APPEND to progress.txt (never replace, always append):
 - What was implemented
 - Files changed
 - **Audit verdict:** [SIGN OFF / PASS-PENDING-HUMAN / N/A if Audit.mode=off-or-sprint-close]
+- **Human checks:** [none / waiting on operator: AC #X / confirmed <date>]
 - **Learnings for future iterations:**
   - Patterns discovered
   - Gotchas encountered
@@ -131,18 +136,21 @@ When deferring, add an entry to the tech debt file under "Active Items" with: ID
 
 ## Stop Condition
 
-After completing a story (and the audit gate, if applicable), check if ALL stories have `passes: true`.
+This file does not decide what happens after a story. Whoever started you does:
 
-**If there are still stories with `passes: false`:** End your response normally. Another iteration will pick up the next story.
+- **Started by `/start`:** `/start` owns the loop. Go back to its instructions — normally that means carrying on with the next story in the same session.
+- **Started from the `/ralph` kickoff prompt:** stop after this one story and report, so the operator can review.
+- **Started any other way, or unsure:** stop after this one story, say which story is next, and wait.
 
-**If ALL stories are complete and passing:** Reply with a completion summary that tells the user to run `/start` — `/start` Case D (or Case D2 in PR mode) handles sprint-close audit and merge.
+**When ALL stories have `passes: true`:** reply with a completion summary that tells the user to run `/start` — `/start` Case D (or Case D2 in PR mode) handles sprint-close audit and merge.
 
 ## Important
 
-- Work on ONE story per iteration
+- Work on ONE story at a time — finish it, including its audit gate, before starting another
 - Commit frequently
 - Keep quality checks green
 - Read the Codebase Patterns section in progress.txt before starting
 - Consult the design doc configured in RALPH.md (if any) for UI/UX guidelines
 - Do NOT add AI co-author attribution to commits
 - In Audit.mode = `per-story`, NEVER flip `passes: true` yourself. The auditor authorizes; you execute via `chore(ralph)` commit.
+- In every Audit.mode, NEVER flip `passes: true` while a `humanGated` AC is unconfirmed.
