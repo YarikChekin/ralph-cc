@@ -36,7 +36,7 @@ Behavior is set by RALPH.md Audit.mode:
 - **`sprint-close`** (default) — no per-story audit. After all stories are complete, the auditor runs the sprint-close branch sweep before merge. The lead flips `passes: true` directly after a story commits successfully — unless a `humanGated` AC is still unconfirmed.
 - **`per-story`** — strict. After each `feat:` commit, the lead messages the auditor teammate (`SendMessage({ to: "<auditor>", ... })` — the project-suffixed auditor name, e.g. `auditor-my-project`), waits for the verdict, and ONLY flips `passes: true` in a separate `chore(ralph)` commit after the auditor returns `SIGN OFF`. Verdicts:
   - `SIGN OFF` → create a `chore(ralph): <STORY-ID> - mark passes after audit sign-off` commit that flips `passes: true`. Move to the next story.
-  - `PASS-PENDING-HUMAN` → story stays `passes: false`. Surface the humanGated AC text to the user. May continue with the next story if it doesn't depend on this one.
+  - `PASS-PENDING-HUMAN` → story stays `passes: false`. Surface the humanGated AC text to the user, record `Waiting on you: AC #X` for the story in progress.txt, and go on to the next story without waiting for an answer.
   - `REQUEST CHANGES` / `FAIL` → fix, commit as `fix(ralph): <STORY-ID> - <summary>`, re-message the auditor. Cap re-audit at 3 iterations.
   - `BLOCK` → stop and surface to the user.
 
