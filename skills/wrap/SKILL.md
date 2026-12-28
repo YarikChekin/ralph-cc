@@ -35,7 +35,7 @@ Then follow the matching section below.
 Silently check:
 1. `git status` — any uncommitted changes?
 2. `git diff --stat` — what files were modified?
-3. Read `scripts/ralph/prd.json` — which story was being worked on? (first story where `passes: false`)
+3. Read `scripts/ralph/prd.json` — which story was being worked on? (the one your uncommitted changes belong to; normally the highest-priority story with `passes: false` that progress.txt does not record as `Waiting on you` — a story parked for an operator check is not in progress)
 4. Run the typecheck command from RALPH.md Quality Commands — does the current code compile?
 
 ### Commit Work-in-Progress

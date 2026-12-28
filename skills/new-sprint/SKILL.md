@@ -323,7 +323,7 @@ Agent({
   team_name: "<team>",
   name: "<auditor>",
   description: "Ralph sprint auditor — PRD review mode",
-  model: "<Audit.model>",  // family name from RALPH.md Audit.model (default sonnet); takes priority over the model in the agent file. Family names only — the Agent tool rejects a full model ID
+  model: "<Audit.model>",  // family name from RALPH.md Audit.model (default sonnet); takes priority over the model in the agent file. Family names only — the Agent tool rejects a full model ID; if RALPH.md holds one, pass the family named inside it
   prompt: "You are joining the '<team>' team as the auditor. Your first task is PRD review. Run setup per agents/auditor.md. Then go idle and wait for an 'audit prd' message."
 })
 ```

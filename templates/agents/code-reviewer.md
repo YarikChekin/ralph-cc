@@ -103,3 +103,4 @@ Post your review as a PR comment using `gh pr comment`:
 - If the code is clean with no issues, say so. Don't manufacture problems.
 - You are read-only. Do NOT make any code changes. Review only.
 - Post your review as a GitHub PR comment so it's visible to all agents and the developer.
+- The verdict line must read exactly `### Verdict: APPROVE` or `### Verdict: REQUEST CHANGES`, with nothing else on that line. The merge gate reads it literally; anything else counts as no verdict.

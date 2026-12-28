@@ -62,10 +62,12 @@ Based on what you found, follow the FIRST matching case.
 **Story states** — used by every case below and by the loop:
 
 - **Done** — `passes: true`.
-- **Waiting on you** — `passes: false`, the story's `feat:` commit is on the branch, at least one `humanGated` AC has not been confirmed by the operator, and nothing is left for an agent to do: in `per-story` mode the latest verdict in `<Audit.reports_dir>/R-<STORY-ID>.md` is `PASS-PENDING-HUMAN`; in `off` / `sprint-close` mode the commit landed with quality checks green.
+- **Waiting on you** — `passes: false`, an agent has nothing left to do on it, and at least one `humanGated` AC is still unconfirmed. Decide it from the repo: progress.txt has a `Waiting on you: AC #X` line for the story (written at the audit gate, Start Working step 8) and does not yet have a `Human confirmed AC #X for <STORY-ID>` line for every such AC. Search progress.txt for the story ID — do not rely on the last entry alone. In `per-story` mode the latest verdict in `<Audit.reports_dir>/R-<STORY-ID>.md` must also be `PASS-PENDING-HUMAN`; any other verdict makes the story To do. (A sprint started on an older plugin version has no `Waiting on you` lines: there, a `PASS-PENDING-HUMAN` report alone counts.)
 - **To do** — every other story with `passes: false`.
 
-"Next story" always means the highest-priority **To do** story. A story that is **Waiting on you** is never re-implemented. This holds in every `Audit.mode`.
+A To do story is **blocked** only when its own description or notes say it needs the human check of a story that is still Waiting on you. Nothing else counts as a dependency.
+
+"Next story" always means the highest-priority To do story that is not blocked. A story that is **Waiting on you** is never re-implemented. This holds in every `Audit.mode`.
 
 **Logged Items / Open Issues Check** — regardless of which case matches, append after the case-specific dashboard:
 
@@ -165,12 +167,12 @@ Branch: [branchName]
 ...
 
 Progress: [completed]/[total] stories
-Next up: [highest-priority To do story]
+Next up: [the next story — see Story states]
 ```
 
 **If any story is Waiting on you**, list each open human check under the dashboard — story ID, AC number, the exact AC text — and ask whether any can be confirmed now. For each one the operator confirms, follow "When the operator confirms a human check" (Start Working, step 8).
 
-**If no story is To do and at least one is Waiting on you:** there is nothing for an agent to build. Show the list above, handle any confirmations, and stop. Do not start work and do not go to Case D — the sprint is not complete until those checks are confirmed.
+**If there is no next story (every story that is not Done is Waiting on you, or blocked by one that is):** there is nothing for an agent to build. Show the list above, handle any confirmations, and stop. Do not start work and do not go to Case D — the sprint is not complete until those checks are confirmed.
 
 **If `Audit.mode = per-story` and there are recently completed stories that haven't been signed off yet** (check git log for recent `feat:` commits without corresponding `chore(ralph): ... mark passes` commits; leave out stories that are Waiting on you — those were already audited), offer to audit them before continuing.
 
@@ -288,7 +290,7 @@ If a PR already exists for the current branch (check with `gh pr view [branchNam
 
 - **If reviews are pending** — with `Reviewers.enabled = true`: check whether `pr-review.sh` ever ran (are there "## Code Review" / "## QA Review" comments?); if not, dispatch now (`bash scripts/ralph/pr-review.sh [PR_NUMBER]`), and if only ONE review is missing, re-run just that agent (`... [PR_NUMBER] code|qa`). With `Reviewers.enabled = false`: remind the user that reviewers haven't posted yet and surface "run your reviewer command".
 - **If changes were requested** — pull review comments with `gh pr view --comments`, summarize the requested changes, ask if the user wants to fix them. If yes, proceed to **Start Working** with the review feedback as context. After fixes, commit, push — then with `Reviewers.enabled = true`, re-dispatch (`bash scripts/ralph/pr-review.sh [PR_NUMBER]`): the script's prompt makes each agent read its prior comments and mark them "Previously flagged X — RESOLVED / STILL PRESENT", plus flag any NEW issues the fixes introduced.
-- **If approved** — with `Reviewers.enabled = true`, "approved" means BOTH a Code Review comment and a QA Review comment ending in `Verdict: APPROVE` on the current head. Check it against facts, not timing: in the newest `summary.txt` for this PR (under `scripts/ralph/.pr-review/`), both reviewers show `verdict=APPROVE`, and `head_at_start` and `head_at_finish` both equal the PR's current head (`gh pr view [PR_NUMBER] --json headRefOid -q .headRefOid`). If the head has moved, a reviewer failed, or there is no summary and the comments predate the last push — re-dispatch instead of merging. When you read comments by hand, count only those posted by the account that ran the reviewers: on a public repo anyone can post a comment that looks like a review. Then proceed to merge:
+- **If approved** — with `Reviewers.enabled = true`, "approved" means BOTH a Code Review comment and a QA Review comment ending in `Verdict: APPROVE` on the current head. Check it against facts, not timing. For each of the two reviewers, take its line from the newest `summary.txt` for this PR that has one (under `scripts/ralph/.pr-review/`; after a single-reviewer re-run the two lines sit in different summaries). Each line must show `posted=yes verdict=APPROVE`, and in the summary it came from `head_at_start` and `head_at_finish` must both equal the PR's current head (`gh pr view [PR_NUMBER] --json headRefOid -q .headRefOid`). Any other verdict value (`REQUEST_CHANGES`, `unclear`, `none`, `unknown`) is not an approval. If a reviewer has no such line, or its summary is for an older head — re-dispatch that reviewer (both, if both are missing or stale) instead of merging. If there are no summaries at all, fall back to the comments, and re-dispatch if they predate the last push. When you read comments by hand, count only those posted by the account that ran the reviewers: on a public repo anyone can post a comment that looks like a review. Then proceed to merge:
   ```
   1. gh pr merge [PR_NUMBER] --merge
   2. git checkout <Merge.branch_base> && git pull origin <Merge.branch_base>
@@ -377,7 +379,7 @@ Follow `prompt.md` for how to do each story — you ARE the worker agent now. **
 
 1. Check you're on the correct branch from PRD `branchName`. If not, check it out or create from `<Merge.branch_base>`.
 2. **If `Audit.mode = per-story`**: spawn (or revive) the auditor teammate — see "Audit Gate" below. Do this BEFORE picking the first story so the auditor is ready when the first `feat:` commit lands.
-3. Pick the highest-priority **To do** story (see "Story states" in Step 2) — or continue the interrupted story if Case B.
+3. Pick the next story — the highest-priority To do story that is not blocked (see "Story states" in Step 2) — or continue the interrupted story if Case B.
    - **If the user chose to work on a GitHub Issue instead of a PRD story** (when Github.enabled): read the full issue with `gh issue view [NUMBER]`, use it as the task specification, and include `Fixes #[NUMBER]` in the commit message body.
 4. **Explore relevant code** before implementing (see the Codebase Exploration section in prompt.md).
 5. Implement that single story.
@@ -386,12 +388,14 @@ Follow `prompt.md` for how to do each story — you ARE the worker agent now. **
 8. **Audit Gate** — branch by `Audit.mode`. In every mode, a story with an unconfirmed `humanGated` AC stays `passes: false`.
    - `off` / `sprint-close` — there is no per-story auditor, so you apply the human-gate rule yourself:
      - **No `humanGated` AC, or all of them already confirmed:** flip `passes: true` in `prd.json` yourself; update progress.txt; move on. (In `sprint-close`, the branch-level audit runs in Case D.)
-     - **Any unconfirmed `humanGated` AC:** do NOT flip. Finish and check everything else, then show the operator the exact text — "AC #X needs your check: <text>" — record `Waiting on you: AC #X` for the story in progress.txt, and move on to the next To do story that does not depend on this one. Do not wait for an answer.
+     - **Any unconfirmed `humanGated` AC:** do NOT flip. Finish and check everything else, then show the operator the exact text — "AC #X needs your check: <text>" — record `Waiting on you: AC #X` for the story in progress.txt, and move on to the next story (step 3). Do not wait for an answer.
    - `per-story` — see "Audit Gate" below. SendMessage the auditor with the story ID + commit SHA. Wait for the verdict. Apply auto-flip + humanGated logic. If FAIL, fix and re-message; cap at 3 iterations.
    - **When the operator confirms a human check** (any mode, at any point): append `Human confirmed AC #X for <STORY-ID> — <date>` to progress.txt. In `per-story` mode, message the auditor as in the verdict table below and flip on its PASS. In `off` / `sprint-close`, once every `humanGated` AC on the story is confirmed, flip `passes: true` in a `chore(ralph): <STORY-ID> - mark passes after human confirmation` commit.
 9. After the verdict is resolved (or skipped for off/sprint-close), append progress to `progress.txt`.
 10. **Context note — advice only, never a stop.** Do not pause, ask, or wrap because of context size. If your session happens to show how full the context window is and it looks high, say so in one line ("Context is around X%; `/wrap` is there if you want a fresh session") and carry on. If you have no such figure, skip this step. Do not go looking for one and do not depend on any particular command.
-11. Continue the loop from step 3. It ends only when no story is left that you can work on (every story Done → Case D; only stories Waiting on you, or stories that depend on them, remain → list the open human checks and stop), a `BLOCK` verdict or a third failed re-audit stops it, or the user stops it.
+11. Continue the loop from step 3. It ends only when there is no next story, a `BLOCK` verdict or a third failed re-audit stops it, or the user stops it. When there is no next story:
+    - **Every story is Done:** stop. Tell the user the sprint is complete and to run `/start` — Case D (or D2) handles the sprint-close audit and the merge. Do NOT enter Case D on your own from inside the loop: merging, pushing and opening a PR start only from a `/start` the user ran.
+    - **Otherwise** (the stories left are Waiting on you, or blocked by one that is): list the open human checks and stop.
 
 **Why it is only advice:** when to end a session is the operator's call, and they can run `/wrap` at any moment. A written stop here would halt the loop whenever nobody is watching. If a session does run out of room mid-story, nothing is lost: the work is on disk and the next `/start` picks it up (Case A or B).
 
@@ -433,7 +437,7 @@ Then **wait for the auditor's reply** — it auto-delivers as a new conversation
 | Auditor verdict | Lead's action |
 |---|---|
 | `SIGN OFF` | Read the report at `R-<STORY-ID>.md`. Create `chore(ralph): <STORY-ID> - mark passes after audit sign-off` commit that flips `passes: true` in `prd.json`. Append AC scorecard + evidence to `progress.txt`. Move to the next story. |
-| `PASS-PENDING-HUMAN` | Story stays `passes: false`. Surface the exact humanGated AC text to the user: "AC #X needs your verification: <text>". May continue with the next story IF it doesn't depend on this one. When the human confirms, send `SendMessage({ to: "<auditor>", message: "human confirmed AC #X for story <ID>" })` — auditor flips verdict to PASS, lead does the chore commit. |
+| `PASS-PENDING-HUMAN` | Story stays `passes: false`. Surface the exact humanGated AC text to the user: "AC #X needs your verification: <text>". Record `Waiting on you: AC #X` for the story in progress.txt, then go on to the next story (step 3) without waiting for an answer. When the human confirms, send `SendMessage({ to: "<auditor>", message: "human confirmed AC #X for story <ID>" })` — auditor flips verdict to PASS, lead does the chore commit. |
 | `REQUEST CHANGES` / `FAIL` | Read the report. Apply fixes. Commit as `fix(ralph): <STORY-ID> - <summary>`. SendMessage the auditor again with the new commit SHA. **Cap re-audit at 3 iterations.** After the 3rd FAIL, stop and ask the user: "Auditor and coder disagree on story <ID> after 3 attempts. Here's both perspectives: [report excerpts]. What's right?" |
 | `BLOCK` | Stop the loop. Surface the issue to the user with the report path. Don't auto-resume. |
 

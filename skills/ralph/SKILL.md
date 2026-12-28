@@ -30,7 +30,7 @@ Branch: [branchName]
 ...
 
 Progress: [completed]/[total] stories
-Next up: [first story where passes: false — show id + title]
+Next up: [first story where passes: false that progress.txt does not record as "Waiting on you" — show id + title]
 ```
 
 If ALL stories have `passes: true`, show "ALL COMPLETE" and remind the user to review, merge, and archive.
@@ -60,11 +60,11 @@ Your job is to execute the Ralph agent loop. Before writing any code, read these
 6. AGENTS.md — codebase conventions (if it exists)
 7. Design doc from RALPH.md Documents.design (if configured)
 
-After reading all context files, follow the Ralph prompt: pick the highest priority story where passes: false (skip any that is already implemented and only waiting on an operator check), implement it, run quality checks, commit, then process the audit gate per RALPH.md Audit.mode (off / sprint-close → flip passes yourself, unless a humanGated AC is still unconfirmed; in sprint-close the branch audit runs at merge; per-story → SendMessage the auditor, wait for SIGN OFF, then chore commit to flip passes), and log progress.
+After reading all context files, follow the Ralph prompt: pick the highest priority story where passes: false (skip any that progress.txt records as "Waiting on you" — finished apart from an operator check), implement it, run quality checks, commit, then process the audit gate per RALPH.md Audit.mode (off / sprint-close → flip passes yourself, unless a humanGated AC is still unconfirmed; in sprint-close the branch audit runs at merge; per-story → SendMessage the auditor, wait for SIGN OFF, then chore commit to flip passes), and log progress.
 
 Acceptance criteria are objects: `{ text, humanGated? }`. Legacy string ACs are still accepted. humanGated ACs must be confirmed by the operator before passes can flip.
 
 Work on ONE story per response. After completing a story, stop so I can review before continuing.
 
-Start by reading the files above, then begin with the first incomplete story.
+Start by reading the files above, then begin with the first story that still needs building.
 ```

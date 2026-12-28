@@ -14,7 +14,7 @@
 # verdict.
 #
 # Output is kept. Every run gets its own folder:
-#   scripts/ralph/.pr-review/pr-<N>-<YYYYMMDD-HHMMSS>/
+#   scripts/ralph/.pr-review/pr-<N>-<YYYYMMDD-HHMMSS>-<pid>/
 #     code-reviewer.log, qa-engineer.log   everything each reviewer printed
 #     code-review.md, qa-review.md         the review drafts they posted
 #     summary.txt                          PR head commit + one line per reviewer
@@ -26,7 +26,8 @@
 #   0  every reviewer that was started exited 0 AND posted its comment
 #   1  a reviewer failed or posted nothing (or the arguments were wrong)
 # Exit 0 means "ran and posted" — it is NOT an approval. The verdicts are in
-# the summary (and in the PR comments). Only comments written by the account
+# the summary (and in the PR comments): APPROVE, REQUEST_CHANGES, or unclear
+# when the verdict line is anything other than exactly one of those two. Only comments written by the account
 # running this script are counted, so a look-alike comment from someone else
 # on a public repo cannot stand in for a review.
 #
@@ -68,6 +69,17 @@ if [ -z "$PR_TITLE" ]; then
   exit 1
 fi
 
+# A branch name or URL also finds a PR; from here on use its number, which is
+# what the folder names, the prompts and `gh pr comment` need.
+PR_RESOLVED=$(gh pr view "$PR_NUMBER" --json number -q .number 2>/dev/null || true)
+case "$PR_RESOLVED" in
+  ''|*[!0-9]*)
+    echo "Error: could not resolve '$PR_NUMBER' to a PR number."
+    exit 1
+    ;;
+esac
+PR_NUMBER="$PR_RESOLVED"
+
 # --- Helpers ---
 
 # The PR's current head commit.
@@ -94,16 +106,22 @@ count_posted() {
 }
 
 # The verdict in the newest PR comment by this account that starts with the
-# given heading.
+# given heading. Strict on purpose, because the merge gate reads it: only a
+# line that BEGINS with "Verdict:" (after markdown markers) counts, the last
+# such line wins, and what follows must be exactly APPROVE or REQUEST CHANGES.
+# Anything else ("NOT APPROVED", "APPROVE WITH CHANGES", an unfilled
+# "APPROVE / REQUEST CHANGES") is reported as unclear, never as an approval.
 latest_verdict() {
-  local line
-  line=$(gh pr view "$PR_NUMBER" --json comments \
-           -q "[.comments[] | select(.viewerDidAuthor == true) | select(.body | startswith(\"$1\"))] | last | .body" 2>/dev/null \
-         | grep -i 'verdict:' | tail -1 || true)
-  case "$line" in
-    *APPROVE*REQUEST*|*REQUEST*APPROVE*) echo "unclear" ;;
-    *"REQUEST CHANGES"*) echo "REQUEST_CHANGES" ;;
-    *APPROVE*) echo "APPROVE" ;;
+  local body line value
+  body=$(gh pr view "$PR_NUMBER" --json comments \
+           -q "[.comments[] | select(.viewerDidAuthor == true) | select(.body | startswith(\"$1\"))] | last | .body" 2>/dev/null || true)
+  line=$(printf '%s\n' "$body" | tr -d '\r' | grep -i -E '^[[:space:]#>*_`-]*verdict:' | tail -1 || true)
+  value=$(printf '%s' "$line" \
+    | sed -E 's/^[^:]*:[[:space:]]*//; s/[*_`]//g; s/^[[:space:]]+//; s/[[:space:]]+$//; s/[.!]+$//; s/[[:space:]]+$//' \
+    | tr -s ' ' | tr '[:lower:]' '[:upper:]')
+  case "$value" in
+    "APPROVE") echo "APPROVE" ;;
+    "REQUEST CHANGES") echo "REQUEST_CHANGES" ;;
     *) echo "unclear" ;;
   esac
 }
@@ -111,7 +129,7 @@ latest_verdict() {
 # --- Where this run's output is kept ---
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 KEEP_ROOT="${RALPH_PR_REVIEW_DIR:-$REPO_ROOT/scripts/ralph/.pr-review}"
-RUN_DIR="$KEEP_ROOT/pr-$PR_NUMBER-$(date +%Y%m%d-%H%M%S)"
+RUN_DIR="$KEEP_ROOT/pr-$PR_NUMBER-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$RUN_DIR"
 [ -f "$KEEP_ROOT/.gitignore" ] || echo '*' > "$KEEP_ROOT/.gitignore"
 SUMMARY="$RUN_DIR/summary.txt"
@@ -161,7 +179,7 @@ launch() {
   local prompt="$REVIEW_PROMPT_BASE
 5. Read the project files specified in your instruction file for context.
 6. Complete your full review checklist.
-7. Post your review as a PR comment: write your full review markdown to '$draft' first, then run \`gh pr comment $PR_NUMBER --body-file '$draft'\`. Writing to a file first avoids shell escaping issues with the long markdown body. The file path is provided by the launcher; do not write reviews to the repo working tree. Your comment must start with the heading line from your instruction file ('$3')."
+7. Post your review as a PR comment: write your full review markdown to '$draft' first, then run \`gh pr comment $PR_NUMBER --body-file '$draft'\`. Writing to a file first avoids shell escaping issues with the long markdown body. The file path is provided by the launcher; do not write reviews to the repo working tree. Your comment must start with the heading line from your instruction file ('$3'). Its verdict line must read exactly '### Verdict: APPROVE' or '### Verdict: REQUEST CHANGES', with nothing else on that line; put any explanation on the lines after it."
   echo "→ Starting $2..."
   BEFORE+=("$(count_posted "$3")")
   claude --agent "$1" -p "$prompt" > "$RUN_DIR/$1.log" 2>&1 &

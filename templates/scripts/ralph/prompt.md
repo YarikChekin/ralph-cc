@@ -10,7 +10,7 @@ This file describes how to do **one** story. It does not decide what happens aft
 2. Read the PRD at `prd.json` (in the same directory as this file)
 3. Read the progress log at `progress.txt` (check Codebase Patterns section first)
 4. Check you're on the correct branch from PRD `branchName`. If not, check it out or create from main.
-5. Pick the **highest priority** user story where `passes: false` (if `/start` already picked one, use that). Skip a story that is already implemented and only waiting on an operator check — see `humanGated` below.
+5. Pick the **highest priority** user story where `passes: false` (if `/start` already picked one, use that). Skip a story that progress.txt records as `Waiting on you` and not yet confirmed — it is finished apart from an operator check; see `humanGated` below.
 6. **Explore relevant code** before implementing (see Codebase Exploration below)
 7. Implement that single user story
 8. Run quality checks (see Quality Requirements below)
@@ -40,7 +40,7 @@ Behavior is set by RALPH.md Audit.mode:
   - `REQUEST CHANGES` / `FAIL` → fix, commit as `fix(ralph): <STORY-ID> - <summary>`, re-message the auditor. Cap re-audit at 3 iterations.
   - `BLOCK` → stop and surface to the user.
 
-**Human-gated ACs in `off` / `sprint-close`:** finish and check everything else, show the operator the exact AC text, log the story as waiting on them, and move on to a story that doesn't depend on it. Flip `passes: true` only after they confirm, in a `chore(ralph): <STORY-ID> - mark passes after human confirmation` commit.
+**Human-gated ACs in `off` / `sprint-close`:** finish and check everything else, show the operator the exact AC text, record `Waiting on you: AC #X` for the story in progress.txt, and move on to the next story without waiting for an answer. When they confirm, record `Human confirmed AC #X for <STORY-ID> — <date>` in progress.txt. Flip `passes: true` only after every such AC is confirmed, in a `chore(ralph): <STORY-ID> - mark passes after human confirmation` commit.
 
 Per-story mode also runs the auditor on the PRD draft before sprint kickoff (see /new-sprint Step 5).
 
@@ -81,7 +81,7 @@ APPEND to progress.txt (never replace, always append):
 - What was implemented
 - Files changed
 - **Audit verdict:** [SIGN OFF / PASS-PENDING-HUMAN / N/A if Audit.mode=off-or-sprint-close]
-- **Human checks:** [none / waiting on operator: AC #X / confirmed <date>]
+- **Human checks:** [none — or, one line per check, exactly `Waiting on you: AC #X`, later `Human confirmed AC #X for <STORY-ID> — <date>`]
 - **Learnings for future iterations:**
   - Patterns discovered
   - Gotchas encountered
@@ -142,7 +142,7 @@ This file does not decide what happens after a story. Whoever started you does:
 - **Started from the `/ralph` kickoff prompt:** stop after this one story and report, so the operator can review.
 - **Started any other way, or unsure:** stop after this one story, say which story is next, and wait.
 
-**When ALL stories have `passes: true`:** reply with a completion summary that tells the user to run `/start` — `/start` Case D (or Case D2 in PR mode) handles sprint-close audit and merge.
+**When ALL stories have `passes: true`:** stop, however you were started, and reply with a completion summary that tells the user to run `/start` — `/start` Case D (or Case D2 in PR mode) handles sprint-close audit and merge. The merge never starts on its own.
 
 ## Important
 

@@ -28,7 +28,7 @@ Agent({
   team_name: "<team>",
   name: "<auditor>",
   description: "Ralph sprint auditor",
-  model: "<Audit.model>",  // family name from RALPH.md Audit.model (default sonnet); takes priority over the model in the agent file. Family names only — the Agent tool rejects a full model ID
+  model: "<Audit.model>",  // family name from RALPH.md Audit.model (default sonnet); takes priority over the model in the agent file. Family names only — the Agent tool rejects a full model ID; if RALPH.md holds one, pass the family named inside it
   prompt: "Run setup per agents/auditor.md, then audit <STORY-ID> at commit <SHA>. Report verdict via SendMessage to team-lead."
 })
 ```
