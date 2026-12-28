@@ -33,7 +33,7 @@ Show the user this cheat sheet:
 
 ### Tips
   - Run /start at the beginning of every session
-  - Run /wrap before ending a session or when context is getting large (40% nudge / 60% strong)
+  - Run /wrap before ending a session — any time you choose; nothing forces it
   - The typical flow: /ralph-init → /prd-plan → /new-sprint → /start
   - Configure Audit.mode in RALPH.md (off | sprint-close | per-story) to control how aggressively the auditor verifies work
   - Configure Merge.mode in RALPH.md (local | pr) to choose between direct merge and pull-request flow

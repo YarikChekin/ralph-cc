@@ -33,237 +33,12 @@ Create the following files and directories. Use `mkdir -p` to create directories
 
 ### scripts/ralph/prompt.md
 
-Copy the ralph agent instructions. **Source of truth: the plugin's `templates/scripts/ralph/prompt.md` file** — when scaffolding, read that file from the installed plugin and copy its content verbatim into the project. The inline copy below is for reference / fallback if the template can't be read.
+Copy the worker instructions from the plugin's template. The template file is the only source — this skill deliberately carries no copy of it.
 
-Write the following content (or whatever the latest plugin template says):
+1. Read `${CLAUDE_PLUGIN_ROOT}/templates/scripts/ralph/prompt.md`. (If that path does not resolve, the plugin root is the folder two levels above this skill's own folder.)
+2. Write its content, unchanged, to `scripts/ralph/prompt.md`.
 
-```markdown
-# Ralph Agent Instructions
-
-You are an autonomous coding agent working on a software project.
-
-## Your Task
-
-1. Read RALPH.md to understand project config, quality commands, document paths, and Audit/Merge/Github settings.
-2. Read the PRD at `prd.json` (in the same directory as this file)
-3. Read the progress log at `progress.txt` (check Codebase Patterns section first)
-4. Check you're on the correct branch from PRD `branchName`. If not, check it out or create from main.
-5. Pick the **highest priority** user story where `passes: false`
-6. **Explore relevant code** before implementing (see Codebase Exploration below)
-7. Implement that single user story
-8. Run quality checks (see Quality Requirements below)
-9. If the story has a `testFlow` and RALPH.md has `e2e_single` configured, run the E2E command with the flow path
-10. Update AGENTS.md files if you discover reusable patterns (see below)
-11. If all checks pass, commit ALL changes with message: `feat: [Story ID] - [Story Title]`
-12. **Audit gate** — see "Audit Gate" below. Behavior depends on RALPH.md Audit.mode.
-13. After the audit verdict resolves (or immediately if Audit.mode is `off` or `sprint-close`), append progress to `progress.txt`.
-
-## Acceptance criteria format
-
-Acceptance criteria can be either:
-- A string (legacy): `"Typecheck passes"` — treated as `humanGated: false`
-- An object: `{ "text": "Typecheck passes" }` or `{ "text": "...", "humanGated": true }`
-
-`humanGated: true` means the auditor cannot verify the AC alone — the operator must take action on a system the coding agent cannot reach. The auditor will mark these `PENDING (human-gated)` and the story stays `passes: false` until the operator confirms.
-
-## Audit Gate
-
-Behavior is set by RALPH.md Audit.mode:
-
-- **`off`** — no audit. The lead flips `passes: true` itself.
-- **`sprint-close`** (default) — no per-story audit. After all stories complete, the auditor runs the sprint-close branch sweep before merge.
-- **`per-story`** — strict. After each `feat:` commit, the lead messages the auditor teammate, waits for the verdict, and ONLY flips `passes: true` in a separate `chore(ralph)` commit after the auditor returns `SIGN OFF`. Verdicts: SIGN OFF → chore commit + advance; PASS-PENDING-HUMAN → surface humanGated AC text, wait for operator; REQUEST CHANGES / FAIL → fix + re-message (cap 3); BLOCK → stop.
-
-## Git Commit Rules
-
-- Commit message format: `feat: [Story ID] - [Story Title]`
-- Do NOT include any co-author tags or AI attribution in commits
-- Keep commits atomic and focused on the story
-
-## Codebase Exploration
-
-After picking a story and before writing any code, explore the existing codebase to understand the patterns and implementations you'll be building on. This prevents reinventing things and ensures consistency.
-
-**For every story, read:**
-1. **The closest completed feature** — find the most recently implemented screen or component in the same area (e.g., if building a new screen, read the last completed screen in that module). This is your reference implementation.
-2. **Shared components you'll use** — check for reusable components (UI elements, utilities, etc.) that you should extend or reuse rather than rebuild.
-3. **Context/hooks you'll interact with** — read the context providers, hooks, and services relevant to your story.
-4. **The database schema** — check the migrations or schema files to understand the exact column names, types, and constraints for tables you'll interact with.
-
-**How to find relevant files:**
-- Look at `progress.txt` entries for recently completed stories — they list all files changed
-- Check `prd.json` for completed stories in the same feature area
-- Search the project for existing utilities, components, and helpers
-
-**The goal is to understand:**
-- What UI patterns and component APIs are already established
-- What styling conventions are used
-- How data flows through the application (API calls, state management, persistence)
-- What naming conventions and file organization patterns are in place
-
-Do NOT skip this step. Reading 5-10 files before coding saves time and produces more consistent results.
-
-## Progress Report Format
-
-**IMPORTANT: progress.txt is a living document.**
-- NEVER delete or replace content - only append
-- All history from previous features stays in the file
-- The Codebase Patterns section grows over time as new patterns are discovered
-- When starting a new feature, add a feature header and continue appending
-
-APPEND to progress.txt (never replace, always append):
-```
-## [Date] - [Story ID]
-- What was implemented
-- Files changed
-- **Learnings for future iterations:**
-  - Patterns discovered (e.g., "this codebase uses X for Y")
-  - Gotchas encountered (e.g., "don't forget to update Z when changing W")
-  - Useful context (e.g., "the evaluation panel is in component X")
----
-```
-
-The learnings section is critical - it helps future iterations avoid repeating mistakes and understand the codebase better.
-
-## Consolidate Patterns
-
-If you discover a **reusable pattern** that future iterations should know, add it to the `## Codebase Patterns` section at the TOP of progress.txt (create it if it doesn't exist). This section should consolidate the most important learnings:
-
-```
-## Codebase Patterns
-- Example: Use `sql<number>` template for aggregations
-- Example: Always use `IF NOT EXISTS` for migrations
-- Example: Export types from actions.ts for UI components
-```
-
-Only add patterns that are **general and reusable**, not story-specific details.
-
-## Update AGENTS.md Files
-
-Before committing, check if any edited files have learnings worth preserving in nearby AGENTS.md files:
-
-1. **Identify directories with edited files** - Look at which directories you modified
-2. **Check for existing AGENTS.md** - Look for AGENTS.md in those directories or parent directories
-3. **Add valuable learnings** - If you discovered something future developers/agents should know:
-   - API patterns or conventions specific to that module
-   - Gotchas or non-obvious requirements
-   - Dependencies between files
-   - Testing approaches for that area
-   - Configuration or environment requirements
-
-**Examples of good AGENTS.md additions:**
-- "When modifying X, also update Y to keep them in sync"
-- "This module uses pattern Z for all API calls"
-- "Tests require the dev server running on PORT 3000"
-- "Field names must match the template exactly"
-
-**Do NOT add:**
-- Story-specific implementation details
-- Temporary debugging notes
-- Information already in progress.txt
-
-Only update AGENTS.md if you have **genuinely reusable knowledge** that would help future work in that directory.
-
-## Quality Requirements
-
-Run the quality commands defined in RALPH.md before committing. At minimum:
-
-1. **Typecheck** — Run the typecheck command from RALPH.md. Must pass with no errors.
-2. **Lint** — Run the lint command from RALPH.md. Must pass with no violations.
-3. **Tests** — Run the test command from RALPH.md (if configured). Must pass.
-4. **E2E** — If the story has a `testFlow` and RALPH.md has `e2e_single` configured, run the E2E command with the flow path. Must pass.
-
-Do NOT commit broken code. Keep changes focused and minimal. Follow existing code patterns.
-
-## E2E Testing
-
-For stories with UI changes, a `testFlow` field may specify the test file path:
-
-```json
-{
-  "id": "AUTH-001",
-  "title": "Create login screen",
-  "testFlow": "e2e/auth/login.test.ts",
-  ...
-}
-```
-
-**If the flow file does not exist yet, you must create it.** Check for E2E test reference docs in the project (look for AGENTS.md or README files in the test directory) — they contain the required setup, patterns, and gotchas for writing tests. Key rules:
-
-- Follow the existing E2E test patterns in the project
-- Read any test configuration files and reference docs before writing tests
-- Use the same setup/teardown patterns as existing tests
-- Create the feature test directory if it doesn't exist
-
-**Before marking the story complete:**
-1. Run the E2E command from RALPH.md with the `testFlow` path
-2. If the test fails, fix the issue and re-run until it passes
-3. Check failure logs/screenshots if the test runner provides them
-
-**If no `testFlow` is specified**, the story does not require E2E testing.
-
-## Tech Debt
-
-**Default: fix issues as you find them.** Only defer to the tech debt file (configured in RALPH.md) when ALL of these are true:
-
-1. The issue is **not caused by the current story** (it's pre-existing or cross-cutting)
-2. Fixing it would require **changes to unrelated files or features**
-3. The issue does **not affect the current story's UX or correctness**
-
-If any of those conditions are false, fix it now as part of the current story.
-
-**When deferring**, add an entry to the tech debt file under "Active Items" with:
-- **ID:** TD-NNN (next sequential number)
-- **Origin:** story ID that discovered it
-- **Severity:** High / Medium / Low
-- **Effort:** Trivial / Small / Medium / Large
-- **Description:** what's wrong and why it matters
-- **Files:** affected file paths
-
-**When fixing a tech debt item** (either as part of a story or standalone), update the tech debt file:
-1. Move the item from "Active Items" to "Resolved Items"
-2. Add a **Resolution:** line summarizing what was done and why the approach was chosen
-3. Keep the original severity/effort/description for audit trail
-
-**Never defer:** data bugs, broken user flows, stale state, security issues. These get fixed immediately regardless of scope.
-
-## Stop Condition
-
-After completing a user story, check if ALL stories have `passes: true`.
-
-**If there are still stories with `passes: false`:**
-End your response normally. Another iteration will pick up the next story.
-
-**If ALL stories are complete and passing:**
-Reply with a completion summary:
-
-```
----
-## FEATURE COMPLETE
-
-All user stories in this prd.json have been implemented and are passing.
-
-**Feature:** [Feature name from prd.json description]
-**Branch:** [branchName from prd.json]
-**Stories completed:** [count]
-
-### Recommended Next Steps:
-Run `/start` — Case D (Merge.mode=local) or Case D2 (Merge.mode=pr) handles sprint-close audit, version bump, and merge.
-
-<promise>COMPLETE</promise>
----
-```
-
-## Important
-
-- Work on ONE story per iteration
-- Commit frequently
-- Keep quality checks green
-- Read the Codebase Patterns section in progress.txt before starting
-- Consult the design doc configured in RALPH.md (if any) for UI/UX guidelines
-- Do NOT add AI co-author attribution to commits
-- In Audit.mode = `per-story`, NEVER flip `passes: true` yourself. The auditor authorizes; you execute via `chore(ralph)` commit.
-```
+If the template cannot be read, stop and tell the user. Never write the prompt from memory.
 
 ### scripts/ralph/prd.json.example
 
@@ -509,7 +284,7 @@ Mark whichever matches your project-context heuristic as "(Recommended)".
 
 > "How do you want to merge completed sprints?"
 >
-> - **local** — `/start` Case D merges directly to the base branch via `git merge`. No PR. (Recommended when you don't use GitHub PRs.)
+> - **local** — `/start` Case D merges directly to the base branch via `git merge`. No PR. It pushes only when you say yes. (Recommended when you don't use GitHub PRs.)
 > - **pr** — `/start` Case D opens a PR via `gh pr create`; Case D2 handles approved/changes-requested states. Requires `gh` CLI installed and authenticated. (Recommended when you have a GitHub remote.)
 
 **Question 3 — GitHub integration:**
@@ -541,15 +316,15 @@ The reviewer files land in the PROJECT (not served from the plugin), so the user
 
 **Question 5b — Reviewer model (ask ONLY if Reviewers = true, in the same or a follow-up `AskUserQuestion` call):**
 
-> "Which model should the reviewer agents run on?"
+> "Which model family should the reviewer agents run on?"
+>
+> - **sonnet (Recommended)** — a family name. Claude Code resolves it to a concrete model each time the reviewers run, so nothing in the project goes stale.
+> - **opus** — a family name, for maximum scrutiny on production-critical projects; slower and pricier.
+> - **inherit** — no preference; the reviewers use the default of the Claude Code process that runs them.
 
-Build the options from what YOU (the assistant running this skill) know to be the CURRENT Claude lineup at init time — do NOT copy model names from this document, which ages:
+Offer exactly these three. Do NOT name, suggest or look up a specific model version, in labels or descriptions. If the user wants an exact version they type the model ID themselves (the "Other" answer); write what they typed, unchanged. That is a deliberate pin and theirs to maintain.
 
-> - **Newest Sonnet-tier model (Recommended)** — verification-tier work at the best cost/quality point; name the actual current model ID in the option label.
-> - **Newest Opus-tier model** — maximum scrutiny for production-critical projects, slower and pricier; name the actual current ID.
-> - **Inherit session model** — no pin; reviewers run on whatever model the dispatching CLI session uses.
-
-After the user picks, the scaffold step below REWRITES the `model:` frontmatter line in both copied agent files to the chosen full model ID (or `inherit`). The shipped templates carry the newest-Sonnet-at-release as a fallback default, but the init-time rewrite is the source of truth — this is deliberate, so the pinned model tracks the lineup current at setup time instead of whatever existed when the plugin shipped.
+The scaffold step below sets the `model:` frontmatter line in both copied agent files to the answer. The shipped templates already say `sonnet`.
 
 After the user answers, briefly reflect back the chosen toggles:
 
@@ -571,11 +346,11 @@ If the user picks `Merge.mode = pr` or `Github.enabled = true`, **silently verif
 **If Reviewers.enabled = true, scaffold the reviewer files now:**
 
 1. Create `.claude/agents/` if it doesn't exist.
-2. Copy from the installed plugin's templates:
+2. Copy from the plugin's templates (`${CLAUDE_PLUGIN_ROOT}/templates/…` — the same plugin root as the worker prompt in Step 2):
    - `templates/agents/code-reviewer.md` → `.claude/agents/code-reviewer.md`
    - `templates/agents/qa-engineer.md` → `.claude/agents/qa-engineer.md`
    - `templates/scripts/ralph/pr-review.sh` → `scripts/ralph/pr-review.sh`, then `chmod +x` it.
-   Then rewrite the `model:` frontmatter line in BOTH copied agent files to the user's Question 5b choice (a full model ID, or `inherit`).
+   Then set the `model:` frontmatter line in BOTH copied agent files to the user's Question 5b answer (a family name, `inherit`, or the exact ID they typed).
 3. **Never overwrite an existing file silently.** If any target already exists (a project with its own reviewer definitions or dispatch script), show a short diff summary and ask before replacing — projects customize these on purpose.
 
 ---

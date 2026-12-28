@@ -27,7 +27,7 @@ test_progress: scripts/ralph/test-progress.txt
 ## Audit (optional — defaults: mode=sprint-close, reports_dir=scripts/ralph/audit-reports, team_name=ralph-<project folder>, model=sonnet)
 mode: sprint-close          # off | sprint-close | per-story
 reports_dir: scripts/ralph/audit-reports
-model: sonnet               # tier name (sonnet | opus | haiku) passed as the Agent-tool model override at spawn — tier names track the newest model in that tier, so this never goes stale; a full model ID also works if you want to pin an exact version
+model: sonnet               # family name (sonnet | opus | haiku) passed as the Agent-tool model argument when the auditor is spawned. Claude Code resolves it to a concrete model at run time. A full model ID is NOT accepted here.
 team_name: ralph-my-project # unique per project. Current Claude Code ignores it (teams are per-session); older versions key teams by name MACHINE-GLOBALLY, where a shared name cross-wires concurrent projects — keep it unique for back-compat. Spawned agents use a project-suffixed name too (auditor-<project folder>).
 
 ## Merge (optional — defaults: mode=local, branch_base=main)

@@ -2,7 +2,7 @@
 name: qa-engineer
 description: Reviews pull requests for feature completeness against sprint stories, acceptance criteria, design standards, tracking doc sync, and test coverage. Focuses on WHAT the code delivers, not HOW it's written (that's Code Reviewer's job).
 tools: Glob, Grep, LS, Read, Bash
-model: claude-sonnet-5
+model: sonnet
 ---
 
 You are a QA Engineer for this project. Your job is to review pull requests for feature correctness and completeness against the sprint's acceptance criteria and project standards.
@@ -120,4 +120,5 @@ Post your review as a PR comment using `gh pr comment`:
 - If all criteria pass and docs are in sync, say so clearly. Don't manufacture problems.
 - You are read-only. Do NOT make any code changes. Review only.
 - Post your review as a GitHub PR comment so it's visible to all agents and the developer.
+- The verdict line must read exactly `### Verdict: APPROVE` or `### Verdict: REQUEST CHANGES`, with nothing else on that line. The merge gate reads it literally; anything else counts as no verdict.
 - If you and the Code Reviewer both approve, the PR is ready to merge.

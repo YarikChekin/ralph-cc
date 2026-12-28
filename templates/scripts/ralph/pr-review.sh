@@ -13,17 +13,29 @@
 # its findings as a GitHub PR comment ending in an APPROVE / REQUEST CHANGES
 # verdict.
 #
-# Each agent writes its review draft to a script-scoped tmp dir (auto-cleaned
-# on script exit) before posting via `gh pr comment --body-file`. No scratch
-# files linger in the working tree.
+# Output is kept. Every run gets its own folder:
+#   scripts/ralph/.pr-review/pr-<N>-<YYYYMMDD-HHMMSS>-<pid>/
+#     code-reviewer.log, qa-engineer.log   everything each reviewer printed
+#     code-review.md, qa-review.md         the review drafts they posted
+#     summary.txt                          PR head commit + one line per reviewer
+# The .pr-review folder ignores itself (a .gitignore containing "*"), so it
+# never shows up in `git status`. Set RALPH_PR_REVIEW_DIR to keep runs
+# somewhere else.
+#
+# Exit status:
+#   0  every reviewer that was started exited 0 AND posted its comment
+#   1  a reviewer failed or posted nothing (or the arguments were wrong)
+# Exit 0 means "ran and posted" — it is NOT an approval. The verdicts are in
+# the summary (and in the PR comments): APPROVE, REQUEST_CHANGES, or unclear
+# when the verdict line is anything other than exactly one of those two. Only comments written by the account
+# running this script are counted, so a look-alike comment from someone else
+# on a public repo cannot stand in for a review.
 #
 # Re-review: just run again after pushing fixes. The agents read their own
 # prior comments and check whether previous feedback was addressed.
 #
-# If the script reports "N agent(s) failed": check WHICH review actually
-# posted (`gh pr view <N> --comments`) before re-dispatching — an agent can
-# fail after posting (double-post) or fail without posting (missing review).
-# Re-run just the missing one with the `code` / `qa` filter.
+# If a reviewer failed: read its log (the summary gives the path), then re-run
+# just that one with the `code` / `qa` filter.
 
 set -euo pipefail
 
@@ -39,7 +51,16 @@ if [ -z "$PR_NUMBER" ]; then
   exit 1
 fi
 
+# --- Which reviewers ---
 AGENT_FILTER="${2:-all}"
+case "$AGENT_FILTER" in
+  all|code|qa) ;;
+  *)
+    echo "Error: unknown reviewer '$AGENT_FILTER'."
+    echo "Usage: bash scripts/ralph/pr-review.sh <PR_NUMBER> [code|qa]"
+    exit 1
+    ;;
+esac
 
 # --- Verify PR exists ---
 PR_TITLE=$(gh pr view "$PR_NUMBER" --json title -q .title 2>/dev/null || true)
@@ -48,12 +69,79 @@ if [ -z "$PR_TITLE" ]; then
   exit 1
 fi
 
-# --- Set up script-scoped temp dir for review drafts ---
+# A branch name or URL also finds a PR; from here on use its number, which is
+# what the folder names, the prompts and `gh pr comment` need.
+PR_RESOLVED=$(gh pr view "$PR_NUMBER" --json number -q .number 2>/dev/null || true)
+case "$PR_RESOLVED" in
+  ''|*[!0-9]*)
+    echo "Error: could not resolve '$PR_NUMBER' to a PR number."
+    exit 1
+    ;;
+esac
+PR_NUMBER="$PR_RESOLVED"
+
+# --- Helpers ---
+
+# The PR's current head commit.
+pr_head() {
+  gh pr view "$PR_NUMBER" --json headRefOid -q .headRefOid 2>/dev/null || echo "unknown"
+}
+
+# Only comments written by the account running this script count as reviews.
+# On a public repo anyone can post a comment that starts with "## Code Review"
+# and ends in "Verdict: APPROVE"; `viewerDidAuthor` keeps those out of both the
+# "did it post?" check and the verdict.
+
+# How many PR comments by this account start with the given heading.
+# Prints "?" if gh fails.
+count_posted() {
+  local n
+  if n=$(gh pr view "$PR_NUMBER" --json comments \
+           -q "[.comments[] | select(.viewerDidAuthor == true) | select(.body | startswith(\"$1\"))] | length" 2>/dev/null) \
+     && [ -n "$n" ]; then
+    echo "$n"
+  else
+    echo "?"
+  fi
+}
+
+# The verdict in the newest PR comment by this account that starts with the
+# given heading. Strict on purpose, because the merge gate reads it: only a
+# line that BEGINS with "Verdict:" (after markdown markers) counts, the last
+# such line wins, and what follows must be exactly APPROVE or REQUEST CHANGES.
+# Anything else ("NOT APPROVED", "APPROVE WITH CHANGES", an unfilled
+# "APPROVE / REQUEST CHANGES") is reported as unclear, never as an approval.
+latest_verdict() {
+  local body line value
+  body=$(gh pr view "$PR_NUMBER" --json comments \
+           -q "[.comments[] | select(.viewerDidAuthor == true) | select(.body | startswith(\"$1\"))] | last | .body" 2>/dev/null || true)
+  line=$(printf '%s\n' "$body" | tr -d '\r' | grep -i -E '^[[:space:]#>*_`-]*verdict:' | tail -1 || true)
+  value=$(printf '%s' "$line" \
+    | sed -E 's/^[^:]*:[[:space:]]*//; s/[*_`]//g; s/^[[:space:]]+//; s/[[:space:]]+$//; s/[.!]+$//; s/[[:space:]]+$//' \
+    | tr -s ' ' | tr '[:lower:]' '[:upper:]')
+  case "$value" in
+    "APPROVE") echo "APPROVE" ;;
+    "REQUEST CHANGES") echo "REQUEST_CHANGES" ;;
+    *) echo "unclear" ;;
+  esac
+}
+
+# --- Where this run's output is kept ---
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+KEEP_ROOT="${RALPH_PR_REVIEW_DIR:-$REPO_ROOT/scripts/ralph/.pr-review}"
+RUN_DIR="$KEEP_ROOT/pr-$PR_NUMBER-$(date +%Y%m%d-%H%M%S)-$$"
+mkdir -p "$RUN_DIR"
+[ -f "$KEEP_ROOT/.gitignore" ] || echo '*' > "$KEEP_ROOT/.gitignore"
+SUMMARY="$RUN_DIR/summary.txt"
+
+# --- Temp dir for review drafts ---
 # Each agent writes its draft markdown here, then pipes it to `gh pr comment
-# --body-file`. The trap auto-cleans on any exit (success or failure) so no
-# scratch files end up in the repo working tree.
+# --body-file`. The drafts are copied into the run folder before the trap
+# cleans this dir up, so nothing is lost and nothing lands in the working tree.
 TMP_DRAFT_DIR=$(mktemp -d -t "pr-review-${PR_NUMBER}-XXXXXX")
-trap "rm -rf '$TMP_DRAFT_DIR'" EXIT
+trap 'rm -rf "$TMP_DRAFT_DIR"' EXIT
+
+HEAD_AT_START=$(pr_head)
 
 echo "╔══════════════════════════════════════════════════╗"
 echo "║  PR Review — #$PR_NUMBER"
@@ -80,50 +168,93 @@ Steps:
    - Also flag any NEW issues introduced by the fixes."
 
 # --- Launch agents ---
+NAMES=()
 PIDS=()
+HEADINGS=()
+BEFORE=()
 
-if [ "$AGENT_FILTER" = "all" ] || [ "$AGENT_FILTER" = "code" ]; then
-  echo "→ Starting Code Reviewer..."
-  CODE_DRAFT="$TMP_DRAFT_DIR/code-review.md"
-  CODE_PROMPT="$REVIEW_PROMPT_BASE
+# launch <agent name> <label> <comment heading> <draft file name>
+launch() {
+  local draft="$TMP_DRAFT_DIR/$4"
+  local prompt="$REVIEW_PROMPT_BASE
 5. Read the project files specified in your instruction file for context.
 6. Complete your full review checklist.
-7. Post your review as a PR comment: write your full review markdown to '$CODE_DRAFT' first, then run \`gh pr comment $PR_NUMBER --body-file '$CODE_DRAFT'\`. Writing to a file first avoids shell escaping issues with the long markdown body. The file path is provided by the launcher; do not write reviews to the repo working tree."
-  claude --agent code-reviewer -p "$CODE_PROMPT" > /dev/null 2>&1 &
+7. Post your review as a PR comment: write your full review markdown to '$draft' first, then run \`gh pr comment $PR_NUMBER --body-file '$draft'\`. Writing to a file first avoids shell escaping issues with the long markdown body. The file path is provided by the launcher; do not write reviews to the repo working tree. Your comment must start with the heading line from your instruction file ('$3'). Its verdict line must read exactly '### Verdict: APPROVE' or '### Verdict: REQUEST CHANGES', with nothing else on that line; put any explanation on the lines after it."
+  echo "→ Starting $2..."
+  BEFORE+=("$(count_posted "$3")")
+  claude --agent "$1" -p "$prompt" > "$RUN_DIR/$1.log" 2>&1 &
   PIDS+=($!)
+  NAMES+=("$1")
+  HEADINGS+=("$3")
+}
+
+if [ "$AGENT_FILTER" = "all" ] || [ "$AGENT_FILTER" = "code" ]; then
+  launch code-reviewer "Code Reviewer" "## Code Review" code-review.md
 fi
 
 if [ "$AGENT_FILTER" = "all" ] || [ "$AGENT_FILTER" = "qa" ]; then
-  echo "→ Starting QA Engineer..."
-  QA_DRAFT="$TMP_DRAFT_DIR/qa-review.md"
-  QA_PROMPT="$REVIEW_PROMPT_BASE
-5. Read the project files specified in your instruction file for context.
-6. Complete your full review checklist.
-7. Post your review as a PR comment: write your full review markdown to '$QA_DRAFT' first, then run \`gh pr comment $PR_NUMBER --body-file '$QA_DRAFT'\`. Writing to a file first avoids shell escaping issues with the long markdown body. The file path is provided by the launcher; do not write reviews to the repo working tree."
-  claude --agent qa-engineer -p "$QA_PROMPT" > /dev/null 2>&1 &
-  PIDS+=($!)
+  launch qa-engineer "QA Engineer" "## QA Review" qa-review.md
 fi
 
 echo ""
-echo "Agents running in parallel. Waiting for both to finish..."
+echo "Reviewers running in parallel. Waiting for them to finish..."
 echo "(Reviews will appear as comments on PR #$PR_NUMBER)"
-echo "(Drafts in $TMP_DRAFT_DIR — auto-cleaned on exit)"
+echo "(Output is kept in $RUN_DIR)"
 echo ""
 
-# --- Wait for all agents ---
+# --- Wait for all agents, recording what each one actually did ---
+{
+  echo "pr: $PR_NUMBER"
+  echo "head_at_start: $HEAD_AT_START"
+} > "$SUMMARY"
+
 FAILED=0
-for PID in "${PIDS[@]}"; do
-  if ! wait "$PID"; then
-    FAILED=$((FAILED + 1))
+FAILED_NAMES=()
+i=0
+while [ "$i" -lt "${#PIDS[@]}" ]; do
+  NAME="${NAMES[$i]}"
+  if wait "${PIDS[$i]}"; then RC=0; else RC=$?; fi
+
+  AFTER=$(count_posted "${HEADINGS[$i]}")
+  if [ "${BEFORE[$i]}" = "?" ] || [ "$AFTER" = "?" ]; then
+    POSTED="unknown"
+    VERDICT="unknown"
+  elif [ "$AFTER" -gt "${BEFORE[$i]}" ]; then
+    POSTED="yes"
+    VERDICT=$(latest_verdict "${HEADINGS[$i]}")
+  else
+    POSTED="no"
+    VERDICT="none"
   fi
+
+  echo "$NAME: exit=$RC posted=$POSTED verdict=$VERDICT log=$RUN_DIR/$NAME.log" >> "$SUMMARY"
+
+  if [ "$RC" -ne 0 ] || [ "$POSTED" != "yes" ]; then
+    FAILED=$((FAILED + 1))
+    FAILED_NAMES+=("$NAME")
+  fi
+  i=$((i + 1))
 done
 
+echo "head_at_finish: $(pr_head)" >> "$SUMMARY"
+cp "$TMP_DRAFT_DIR"/*.md "$RUN_DIR"/ 2>/dev/null || true
+
+# --- Report ---
+echo "── Summary ($SUMMARY) ──"
+cat "$SUMMARY"
 echo ""
+
 if [ "$FAILED" -eq 0 ]; then
-  echo "✓ All reviews posted. Check: gh pr view $PR_NUMBER --comments"
-else
-  echo "⚠ $FAILED agent(s) failed. Check which reviews actually posted:"
-  echo "    gh pr view $PR_NUMBER --comments"
-  echo "  A failed agent may still have posted (double-post) or not posted at all."
-  echo "  Re-run only the missing one: bash scripts/ralph/pr-review.sh $PR_NUMBER code|qa"
+  echo "✓ Every reviewer ran and posted. The verdicts are above — exit 0 is not an approval."
+  exit 0
 fi
+
+echo "⚠ $FAILED reviewer(s) failed or posted nothing."
+for NAME in "${FAILED_NAMES[@]}"; do
+  echo ""
+  echo "── last 20 lines of $RUN_DIR/$NAME.log ──"
+  tail -20 "$RUN_DIR/$NAME.log" 2>/dev/null || echo "(no log)"
+done
+echo ""
+echo "Re-run only the failed one: bash scripts/ralph/pr-review.sh $PR_NUMBER code|qa"
+exit 1
